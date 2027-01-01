@@ -252,14 +252,31 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
-      - name: Put Git unzip on PATH for flutter-action
+      - name: Provide unzip shim for flutter-action
         # subosito setup.sh shells out to `unzip`, which the windows-2022 image no longer
-        # provides on PATH (run 53172675457: "unzip: command not found", install silently
-        # no-ops). Git for Windows ships unzip.exe in usr\bin.
-        shell: pwsh
+        # provides (run 53172675457: "unzip: command not found", install silently no-ops;
+        # Git's usr\bin has no unzip.exe either, run 53186099371). Shim it with 7-Zip,
+        # which the image ships via Chocolatey.
+        shell: bash
         run: |
-          "C:\Program Files\Git\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          & "C:\Program Files\Git\usr\bin\unzip.exe" -v | Select-Object -First 1
+          mkdir -p "$RUNNER_TEMP/unzip-shim"
+          cat > "$RUNNER_TEMP/unzip-shim/unzip" <<'EOS'
+          #!/bin/bash
+          dest="."; archive=""
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) dest="$2"; shift 2;;
+              -*) shift;;
+              *) archive="$1"; shift;;
+            esac
+          done
+          mkdir -p "$dest"
+          exec "/c/ProgramData/Chocolatey/bin/7z.exe" x -y -o"$dest" "$archive" >/dev/null
+          EOS
+          chmod +x "$RUNNER_TEMP/unzip-shim/unzip"
+          echo "$RUNNER_TEMP/unzip-shim" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/unzip-shim:$PATH"
+          command -v unzip
 
       - name: Install flutter
         id: flutter
