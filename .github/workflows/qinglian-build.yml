@@ -252,6 +252,15 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      - name: Put Git unzip on PATH for flutter-action
+        # subosito setup.sh shells out to `unzip`, which the windows-2022 image no longer
+        # provides on PATH (run 53172675457: "unzip: command not found", install silently
+        # no-ops). Git for Windows ships unzip.exe in usr\bin.
+        shell: pwsh
+        run: |
+          "C:\Program Files\Git\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & "C:\Program Files\Git\usr\bin\unzip.exe" -v | Select-Object -First 1
+
       - name: Install flutter
         id: flutter
         # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
